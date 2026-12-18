@@ -353,8 +353,13 @@
       if (v.dataset.src && !v.src) { v.preload = "auto"; v.src = v.dataset.src; }
       safePlay(v);
     });
-    bootHero();
-    addEventListener("load", bootHero);
+    /* 首屏静态海报秒开：视频延到空闲/交互后再加载，避免 1.2MB 视频阻塞首屏 */
+    const deferBootHero = () => {
+      if (window.requestIdleCallback) requestIdleCallback(bootHero, { timeout: 1200 });
+      else setTimeout(bootHero, 600);
+    };
+    deferBootHero();
+    addEventListener("load", deferBootHero);
     ["touchstart", "pointerdown"].forEach(ev =>
       document.addEventListener(ev, bootHero, { passive: true, once: true }));
 
