@@ -508,7 +508,7 @@ section[id]{scroll-margin-top:64px}
 <section class="hero" id="hero">
   <div class="stage" data-stage data-cursor-text="切换场景">
     <div class="stage-depth" data-depth>
-      <video class="scene is-on" muted playsinline loop preload="none" poster="media/director-cart.webp" data-src="media/director-cart.mp4"></video>
+      <video class="scene is-on" autoplay muted playsinline loop preload="auto" poster="media/director-cart.webp" src="media/director-cart.mp4" fetchpriority="high"></video>
       <video class="scene" muted playsinline loop preload="none" data-poster="media/edit-desk.webp" data-src="media/edit-desk.mp4"></video>
     </div>
     <canvas class="ambient-fx" data-ambient-fx></canvas>
