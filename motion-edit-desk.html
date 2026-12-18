@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>剪辑台 · 破屏大动作互动 — Three.en Song</title>
+<style>
+  :root{--bg:#06060a;--lime:#d8f35c;--cyan:#5ceeff;--fg:#f3f3f0}
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;background:var(--bg);color:var(--fg);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;overflow:hidden;user-select:none}
+  .wrap{position:relative;width:100vw;height:100vh;display:grid;place-items:center;background:radial-gradient(circle at 50% 45%,#151522,#050508 75%)}
+  .stage{
+    position:relative;width:min(96vw,1440px);aspect-ratio:16/9;max-height:92vh;
+    border-radius:22px;overflow:hidden;background:#000;cursor:grab;
+    box-shadow:0 40px 110px -20px rgba(0,0,0,.92),0 0 0 1px rgba(255,255,255,.12);
+    transition:box-shadow .35s;
+  }
+  .stage:active{cursor:grabbing;box-shadow:0 40px 110px -20px rgba(0,0,0,.92),0 0 0 1.5px rgba(216,243,92,.55)}
+  canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+  #fx{pointer-events:none;mix-blend-mode:screen}
+  .hud-top{
+    position:absolute;top:18px;left:20px;right:20px;z-index:5;display:flex;justify-content:space-between;align-items:center;pointer-events:none;
+    font-family:Consolas,ui-monospace,monospace;font-size:11px;letter-spacing:.1em;
+  }
+  .chip{
+    display:inline-flex;align-items:center;gap:8px;padding:7px 13px;border-radius:99px;
+    background:rgba(10,10,16,.68);backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.14);color:#e2e2ea;
+  }
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--lime);box-shadow:0 0 10px var(--lime);animation:blink 1s infinite}
+  @keyframes blink{50%{opacity:.25}}
+  .bubble{
+    position:absolute;left:72%;top:8%;z-index:6;pointer-events:none;
+    padding:10px 16px;border-radius:16px 16px 16px 4px;
+    background:rgba(216,243,92,.95);color:#101014;font-size:13px;font-weight:800;letter-spacing:.02em;
+    box-shadow:0 14px 36px -6px rgba(216,243,92,.55);
+    opacity:0;transform:translateY(12px) scale(.82);
+    transition:opacity .28s,transform .42s cubic-bezier(.22,1.4,.36,1);white-space:nowrap;
+  }
+  .bubble.show{opacity:1;transform:translateY(0) scale(1)}
+  .controls{
+    position:absolute;left:50%;bottom:18px;z-index:7;transform:translateX(-50%);
+    display:flex;gap:8px;padding:6px;border-radius:99px;
+    background:rgba(12,12,18,.76);backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.15);
+  }
+  .controls button{
+    border:0;background:transparent;color:#d6d6df;font:700 12px/1 inherit;padding:10px 16px;border-radius:99px;cursor:pointer;
+    transition:all .25s cubic-bezier(.22,1.3,.36,1);white-space:nowrap;
+  }
+  .controls button:hover{color:#fff;background:rgba(255,255,255,.1);transform:translateY(-1px)}
+  .controls button.on{background:var(--lime);color:#111}
+  .hint{position:absolute;left:20px;bottom:22px;z-index:5;font-size:11.5px;color:rgba(255,255,255,.62);pointer-events:none}
+  @media (max-width:760px){.hint{display:none}.controls button{padding:8px 11px;font-size:11px}.bubble{left:48%;top:12%;font-size:12px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="stage" id="stage">
+    <canvas id="gl"></canvas>
+    <canvas id="fx"></canvas>
+    <div class="hud-top">
+      <span class="chip"><i class="dot"></i>4TH-WALL EDIT DESK · 隔空搓帧</span>
+      <span class="chip" id="tc">BPM 122 · 00:00:00:00</span>
+    </div>
+    <div class="bubble" id="bubble">这一刀剪得绝！✂️</div>
+    <div class="hint">按住左右拖拽隔空搓时间线 · 点击敲屏幕让他嗨起来 ✦</div>
+    <div class="controls" id="ctrls">
+      <button class="on" data-action="tap">👋 敲屏幕互动</button>
+      <button data-action="lean">🪑 靠前看回放</button>
+      <button data-action="stomp">👟 踩点狂踢</button>
+      <button data-action="glint">✨ 墨镜高光</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const IMG_URL = "media/edit-desk-ref.webp";
+  const stage = document.getElementById("stage");
+  const glCanvas = document.getElementById("gl");
+  const fxCanvas = document.getElementById("fx");
+  const tcEl = document.getElementById("tc");
+  const bubbleEl = document.getElementById("bubble");
+  const gl = glCanvas.getContext("webgl", { antialias: true, alpha: false, preserveDrawingBuffer: true });
+  const ctx = fxCanvas.getContext("2d");
+
+  const LINES = [
+    "这一刀剪得绝！✂️",
+    "左右拖一下，帮你隔空搓帧！🎚️",
+    "拍完不算完，剪完才算！🎬",
+    "这鼓点踩得太爽了！👟⚡",
+    "你的片子交给我，包超值！😎"
+  ];
+  let lineIdx = 0, bubbleTmr = null;
+  function say(text) {
+    bubbleEl.textContent = text || LINES[lineIdx++ % LINES.length];
+    bubbleEl.classList.add("show");
+    clearTimeout(bubbleTmr);
+    bubbleTmr = setTimeout(() => bubbleEl.classList.remove("show"), 2600);
+  }
+
+  // ---------- 1. WebGL Big-Gesture Edit Desk Mesh + Glass Ripple + Lean-In ----------
+  const vsSrc = `
+    attribute vec2 a_uv;
+    varying vec2 v_uv;
+    uniform float u_t;
+    uniform vec2 u_mouse;
+    uniform vec2 u_pull;
+    uniform float u_bounce;
+    uniform float u_stomp;
+    uniform float u_lean;
+    uniform vec2 u_ripPos;
+    uniform float u_ripAge;
+
+    float maskEll(vec2 p, vec2 c, vec2 r) {
+      vec2 d = (p - c) / r;
+      return smoothstep(1.0, 0.12, dot(d, d));
+    }
+    vec2 rot(vec2 p, vec2 pivot, float a) {
+      float s = sin(a), c = cos(a);
+      p -= pivot;
+      return vec2(p.x * c - p.y * s, p.x * s + p.y * c) + pivot;
+    }
+
+    void main() {
+      v_uv = a_uv;
+      vec2 uv = a_uv;
+      float beat = u_t * 2.05 * 6.28318;
+      float halfB = beat * 0.5;
+
+      // 1) BIG head & cap groove + dramatic cursor look-at
+      float mHead = maskEll(uv, vec2(0.67, 0.19), vec2(0.125, 0.18));
+      vec2 headPivot = vec2(0.675, 0.32);
+      float headTilt = sin(halfB + 0.3) * 0.14 - u_mouse.x * 0.14 - u_pull.x * 0.22 + u_bounce * 0.2;
+      vec2 headRot = rot(uv, headPivot, headTilt) - uv;
+      vec2 headShift = vec2(
+        u_mouse.x * 0.022 + u_pull.x * 0.035,
+        sin(beat - 0.3) * 0.02 + u_mouse.y * 0.018 + u_bounce * 0.035 - u_lean * 0.025
+      );
+
+      // 2) BIG ergonomic chair rock & torso sway
+      float mTorso = maskEll(uv, vec2(0.67, 0.49), vec2(0.19, 0.24));
+      vec2 chairPivot = vec2(0.66, 0.78);
+      float chairTilt = sin(halfB) * 0.08 + u_mouse.x * 0.07 + u_pull.x * 0.16 - u_lean * 0.11;
+      vec2 torsoRot = rot(uv, chairPivot, chairTilt) - uv;
+      vec2 torsoShift = vec2(0.0, sin(beat) * 0.013 + u_bounce * 0.025);
+
+      // 3) BIG AJ1 sneaker beat-stomp (alternating lively kicks!)
+      float mShoe1 = maskEll(uv, vec2(0.37, 0.85), vec2(0.135, 0.13));
+      float mShoe2 = maskEll(uv, vec2(0.285, 0.76), vec2(0.12, 0.12));
+      float t1 = pow(max(0.0, sin(beat)), 1.6) * 0.048 + u_stomp * 0.095 + u_bounce * 0.04;
+      float t2 = pow(max(0.0, sin(beat + 3.14159)), 1.6) * 0.044 + u_stomp * 0.07;
+      vec2 shoe1Rot = rot(uv, vec2(0.45, 0.80), -t1 * 3.8) - uv;
+      vec2 shoe2Rot = rot(uv, vec2(0.36, 0.72), -t2 * 3.5) - uv;
+
+      // 4) Knees bouncing with the foot stomp
+      float mKnee = maskEll(uv, vec2(0.47, 0.60), vec2(0.15, 0.16));
+      vec2 kneeShift = vec2(0.0, -t1 * 0.45 - t2 * 0.3);
+
+      // 5) 2.5D Depth parallax
+      float mChar = maskEll(uv, vec2(0.56, 0.54), vec2(0.37, 0.49));
+      vec2 bgPar = -u_mouse * 0.016 * (1.0 - mChar * 0.8);
+      vec2 fgPar =  u_mouse * 0.012 * mChar;
+
+      // 6) Fourth-wall GLASS TAP SHOCKWAVE RIPPLE
+      vec2 ripDisp = vec2(0.0);
+      if (u_ripAge > 0.0 && u_ripAge < 1.2) {
+        vec2 d = uv - u_ripPos;
+        float dist = length(d * vec2(1.777, 1.0));
+        float wave = sin((dist - u_ripAge * 0.85) * 32.0);
+        float env = exp(-pow((dist - u_ripAge * 0.85) * 8.5, 2.0)) * (1.0 - u_ripAge / 1.2);
+        ripDisp = normalize(d + 0.0001) * wave * env * 0.022;
+      }
+
+      vec2 disp = bgPar + fgPar + ripDisp
+                + (torsoRot + torsoShift) * mTorso
+                + (headRot + headShift) * mHead
+                + shoe1Rot * mShoe1
+                + shoe2Rot * mShoe2
+                + kneeShift * mKnee;
+
+      float edgePin = smoothstep(0.0, 0.045, uv.x) * smoothstep(1.0, 0.955, uv.x)
+                    * smoothstep(0.0, 0.045, uv.y) * smoothstep(1.0, 0.955, uv.y);
+      vec2 finalUV = uv + disp * edgePin;
+
+      float zoom = 1.045 + u_lean * 0.14 + abs(u_bounce) * 0.04;
+      vec2 focusCenter = mix(vec2(0.5, 0.5), vec2(0.62, 0.32), u_lean);
+      vec2 clip = vec2((finalUV.x - focusCenter.x) * 2.0, (focusCenter.y - finalUV.y) * 2.0) * zoom;
+      gl_Position = vec4(clip, 0.0, 1.0);
+    }
+  `;
+
+  const fsSrc = `
+    precision highp float;
+    varying vec2 v_uv;
+    uniform sampler2D u_tex;
+    uniform float u_t;
+    uniform float u_glint;
+    uniform float u_bounce;
+    uniform float u_lean;
+
+    void main() {
+      float ca = abs(u_bounce) * 0.015 + u_lean * 0.0025;
+      float r = texture2D(u_tex, v_uv + vec2(ca, 0.0)).r;
+      float g = texture2D(u_tex, v_uv).g;
+      float b = texture2D(u_tex, v_uv - vec2(ca, 0.0)).b;
+      vec4 col = vec4(r, g, b, 1.0);
+
+      vec2 gUV = (v_uv - vec2(0.665, 0.21)) / vec2(0.072, 0.045);
+      float inGlass = smoothstep(1.05, 0.32, dot(gUV, gUV));
+      float sweep = sin((v_uv.x * 16.0 - v_uv.y * 9.0) - u_glint * 14.0);
+      float band = smoothstep(0.72, 0.99, sweep) * inGlass * smoothstep(0.0, 0.12, u_glint) * smoothstep(1.0, 0.72, u_glint);
+      col.rgb += vec3(0.72, 0.98, 1.0) * band * 0.85;
+
+      float lamp = smoothstep(0.4, 0.0, length((v_uv - vec2(0.83, 0.06)) * vec2(1.0, 1.3)));
+      col.rgb += vec3(1.0, 0.78, 0.48) * lamp * (0.07 + 0.04 * sin(u_t * 3.1));
+      col.rgb *= (1.0 + max(0.0, u_bounce) * 0.25);
+      gl_FragColor = col;
+    }
+  `;
+
+  function compile(type, src) {
+    const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+    return s;
+  }
+  const prog = gl.createProgram();
+  gl.attachShader(prog, compile(gl.VERTEX_SHADER, vsSrc));
+  gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, fsSrc));
+  gl.linkProgram(prog); gl.useProgram(prog);
+
+  const NX = 56, NY = 32, verts = [], idx = [];
+  for (let j = 0; j <= NY; j++) for (let i = 0; i <= NX; i++) verts.push(i / NX, j / NY);
+  for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) {
+    const a = j * (NX + 1) + i, b = a + 1, c = a + NX + 1, d = c + 1;
+    idx.push(a, b, c, b, d, c);
+  }
+  const vbo = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(verts), gl.STATIC_DRAW);
+  const loc = gl.getAttribLocation(prog, "a_uv");
+  gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  const ibo = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo);
+  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(idx), gl.STATIC_DRAW);
+
+  const U = n => gl.getUniformLocation(prog, n);
+  const uT = U("u_t"), uMouse = U("u_mouse"), uPull = U("u_pull"), uBounce = U("u_bounce"),
+        uStomp = U("u_stomp"), uLean = U("u_lean"), uRipPos = U("u_ripPos"), uRipAge = U("u_ripAge"), uGlint = U("u_glint");
+
+  const tex = gl.createTexture(), img = new Image(); let ready = false;
+  img.onload = () => {
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+    gl.uniform1i(U("u_tex"), 0); ready = true;
+  };
+  img.src = IMG_URL;
+
+  const dpr = Math.min(devicePixelRatio || 1, 2);
+  function resize() {
+    const r = stage.getBoundingClientRect();
+    glCanvas.width = fxCanvas.width = Math.round(r.width * dpr);
+    glCanvas.height = fxCanvas.height = Math.round(r.height * dpr);
+    gl.viewport(0, 0, glCanvas.width, glCanvas.height);
+  }
+  resize(); addEventListener("resize", resize);
+
+  const dust = Array.from({ length: 34 }, () => ({
+    x: Math.random(), y: Math.random(), r: 1 + Math.random() * 2.2,
+    vx: (Math.random() - .5) * .0003, vy: -.0002 - Math.random() * .00032, a: .22 + Math.random() * .48, warm: Math.random() > .45
+  }));
+  const rings = [], sparks = [];
+
+  let mx = 0, my = 0, smx = 0, smy = 0, dragging = false;
+  let pullX = 0, pullY = 0, pullVX = 0, pullVY = 0;
+  let bounce = 0, bounceV = 0, stomp = 0, stompV = 0, lean = 0, leanTarget = 0;
+  let glint = 0, lastGlint = 0, ripX = .5, ripY = .5, ripAge = 2.0;
+
+  function tapGlass(nx, ny, msg) {
+    ripX = nx; ripY = ny; ripAge = 0.001;
+    bounceV = 0.28; stompV = 0.22; glint = 0.001;
+    rings.push({ x: nx, y: ny, r: 0.01, a: 1 });
+    const W = fxCanvas.width, H = fxCanvas.height;
+    for (let i = 0; i < 24; i++) {
+      const a = Math.random() * Math.PI * 2, s = (2.2 + Math.random() * 5.8) * dpr;
+      sparks.push({ x: nx * W, y: ny * H, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 1.5 * dpr, life: 1, c: Math.random() > .4 ? "#d8f35c" : "#5ceeff" });
+    }
+    say(msg);
+  }
+
+  stage.addEventListener("pointerdown", e => {
+    if (e.target.closest("#ctrls")) return;
+    dragging = true;
+    const r = stage.getBoundingClientRect();
+    tapGlass((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
+  });
+  addEventListener("pointerup", () => { dragging = false; });
+  stage.addEventListener("pointermove", e => {
+    const r = stage.getBoundingClientRect();
+    mx = ((e.clientX - r.left) / r.width) * 2 - 1;
+    my = ((e.clientY - r.top) / r.height) * 2 - 1;
+  }, { passive: true });
+  stage.addEventListener("pointerleave", () => { if (!dragging) { mx = 0; my = 0; } });
+
+  document.getElementById("ctrls").addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return;
+    document.querySelectorAll("#ctrls button").forEach(x => x.classList.toggle("on", x === b));
+    if (b.dataset.action === "tap") tapGlass(0.65, 0.28, "咚咚！来一起看这一条成片！🎬");
+    else if (b.dataset.action === "lean") { leanTarget = 1; bounceV = 0.2; glint = 0.001; say("凑近看，这调色质感绝了！✨"); setTimeout(() => { leanTarget = 0; }, 1200); }
+    else if (b.dataset.action === "stomp") { stompV = 0.36; bounceV = 0.24; say("鼓点踩满，全速出片！👟⚡"); }
+    else if (b.dataset.action === "glint") { glint = 0.001; say("墨镜一戴，谁都不爱 😎"); }
+  });
+
+  const pad = n => String(n).padStart(2, "0"), t0 = performance.now();
+  setTimeout(() => say("左右拖拽隔空搓时间线试试！🎚️"), 800);
+
+  function drawFX(t) {
+    const W = fxCanvas.width, H = fxCanvas.height;
+    ctx.clearRect(0, 0, W, H);
+
+    // A) Live Audio Waveforms + Air-Scrubbing Playhead
+    const scrubShift = dragging ? smx * 4.5 : 0;
+    const drawWave = (x0, y0, x1, y1, bars, phase) => {
+      for (let i = 0; i < bars; i++) {
+        const k = i / (bars - 1);
+        const x = (x0 + (x1 - x0) * k) * W, y = (y0 + (y1 - y0) * k) * H;
+        const amp = (0.35 + 0.65 * Math.abs(Math.sin(t * 8.5 + i * 0.65 + phase + scrubShift) * Math.cos(t * 3.4 + i * 0.25))) * (1 + Math.abs(bounce) * 2.2 + Math.abs(stomp) * 1.5);
+        const bh = amp * 0.032 * H;
+        ctx.fillStyle = i % 5 === 0 ? "rgba(216,243,92,.85)" : "rgba(75,245,180,.68)";
+        ctx.fillRect(x, y - bh * 0.5, Math.max(1.5, (x1 - x0) * W / bars * 0.55), bh);
+      }
+      const p = dragging ? Math.max(0.02, Math.min(0.98, smx * 0.5 + 0.5)) : (t * 0.16 + phase) % 1;
+      const px = (x0 + (x1 - x0) * p) * W, py = (y0 + (y1 - y0) * p) * H;
+      ctx.strokeStyle = "rgba(216,243,92,.95)"; ctx.lineWidth = 2 * dpr;
+      ctx.beginPath(); ctx.moveTo(px, py - 0.048 * H); ctx.lineTo(px, py + 0.032 * H); ctx.stroke();
+    };
+    drawWave(0.018, 0.375, 0.18, 0.398, 22, 0.0);
+    drawWave(0.212, 0.388, 0.442, 0.405, 34, 1.7);
+
+    // B) Air-Scrub Energy Tether from Monitor Timeline to YOUR Cursor!
+    const anchorX = 0.33 * W, anchorY = 0.40 * H;
+    const curX = (smx * 0.5 + 0.5) * W, curY = (smy * 0.5 + 0.5) * H;
+    ctx.save();
+    const lg = ctx.createLinearGradient(anchorX, anchorY, curX, curY);
+    lg.addColorStop(0, "rgba(75,245,180,.85)");
+    lg.addColorStop(1, dragging ? "rgba(216,243,92,1)" : "rgba(216,243,92,.2)");
+    ctx.strokeStyle = lg; ctx.lineWidth = (dragging ? 3.2 : 1.8) * dpr;
+    ctx.shadowColor = "rgba(216,243,92,.8)"; ctx.shadowBlur = 16 * dpr;
+    ctx.beginPath(); ctx.moveTo(anchorX, anchorY); ctx.quadraticCurveTo((anchorX + curX) * .5, (anchorY + curY) * .5 + pullY * 80 * dpr, curX, curY); ctx.stroke();
+    ctx.beginPath(); ctx.arc(curX, curY, (dragging ? 7 : 4) * dpr, 0, Math.PI * 2);
+    ctx.fillStyle = "#d8f35c"; ctx.fill();
+    ctx.restore();
+
+    // C) Flowing RGB Keyboard
+    const kbX = 0.25 * W, kbY = 0.548 * H, kbW = 0.155 * W, kbH = 0.022 * H;
+    const kbG = ctx.createLinearGradient(kbX, kbY, kbX + kbW, kbY);
+    const sh = (t * 0.55) % 1;
+    kbG.addColorStop(0, "rgba(92,238,255,0)"); kbG.addColorStop(Math.max(.05, sh * .8), "rgba(92,238,255,.6)");
+    kbG.addColorStop(Math.min(.95, sh * .8 + .2), "rgba(216,243,92,.6)"); kbG.addColorStop(1, "rgba(180,100,255,0)");
+    ctx.fillStyle = kbG; ctx.fillRect(kbX, kbY, kbW, kbH);
+
+    // D) Impact Rings + Dust + Sparks
+    for (let i = rings.length - 1; i >= 0; i--) {
+      const rg = rings[i]; rg.r += 0.018; rg.a *= 0.93;
+      if (rg.a < 0.03) { rings.splice(i, 1); continue; }
+      ctx.strokeStyle = `rgba(216,243,92,${rg.a})`; ctx.lineWidth = 2.5 * dpr * rg.a;
+      ctx.beginPath(); ctx.arc(rg.x * W, rg.y * H, rg.r * W, 0, Math.PI * 2); ctx.stroke();
+    }
+    for (const p of dust) {
+      p.x = (p.x + p.vx + 1) % 1; p.y = (p.y + p.vy + 1) % 1;
+      ctx.beginPath(); ctx.arc(p.x * W, p.y * H, p.r * dpr, 0, Math.PI * 2);
+      ctx.fillStyle = p.warm ? `rgba(255,214,150,${p.a})` : `rgba(110,235,255,${p.a})`; ctx.fill();
+    }
+    for (let i = sparks.length - 1; i >= 0; i--) {
+      const s = sparks[i]; s.x += s.vx; s.y += s.vy; s.vy += 0.16 * dpr; s.life -= 0.026;
+      if (s.life <= 0) { sparks.splice(i, 1); continue; }
+      ctx.globalAlpha = s.life; ctx.fillStyle = s.c;
+      ctx.beginPath(); ctx.arc(s.x, s.y, 2.8 * dpr * s.life, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function loop(now) {
+    const t = (now - t0) / 1000;
+    smx += (mx - smx) * 0.11; smy += (my - smy) * 0.11;
+    const tx = dragging ? smx : 0, ty = dragging ? smy : 0;
+    pullVX = (pullVX + (tx - pullX) * 0.16) * 0.78; pullVY = (pullVY + (ty - pullY) * 0.16) * 0.78;
+    pullX += pullVX; pullY += pullVY;
+
+    bounceV = (bounceV - bounce * 0.2) * 0.78; bounce += bounceV;
+    stompV = (stompV - stomp * 0.18) * 0.82; stomp += stompV;
+    lean += (leanTarget - lean) * 0.14;
+    if (ripAge < 1.3) ripAge += 0.026;
+
+    if (glint > 0) { glint += 0.025; if (glint > 1) glint = 0; }
+    else if (t - lastGlint > 4.2) { glint = 0.001; lastGlint = t; }
+
+    if (ready) {
+      gl.uniform1f(uT, t); gl.uniform2f(uMouse, smx, smy); gl.uniform2f(uPull, pullX, pullY);
+      gl.uniform1f(uBounce, bounce); gl.uniform1f(uStomp, stomp); gl.uniform1f(uLean, lean);
+      gl.uniform2f(uRipPos, ripX, ripY); gl.uniform1f(uRipAge, ripAge); gl.uniform1f(uGlint, glint);
+      gl.drawElements(gl.TRIANGLES, idx.length, gl.UNSIGNED_SHORT, 0);
+    }
+    drawFX(t);
+
+    tcEl.textContent = `BPM 122 · ${pad(Math.floor(t/3600))}:${pad(Math.floor(t/60)%60)}:${pad(Math.floor(t)%60)}:${pad(Math.floor(t*24)%24)}`;
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
