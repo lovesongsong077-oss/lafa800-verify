@@ -1,0 +1,72 @@
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      "@id": "https://lafa800.ccwu.cc/#organization",
+      "name": "Three.en 三恩影视",
+      "alternateName": ["Three.en", "THREE.EN STUDIO", "三恩影视"],
+      "url": "https://lafa800.ccwu.cc/",
+      "description": "三恩影视（Three.en）由首席摄影师 Song 主理，专注为主理人、创始人、企业家提供创始人 IP 影像服务，涵盖拍摄、剪辑、灯光与直播间搭建。",
+      "image": "https://lafa800.ccwu.cc/assets/static/brand/wechat-share.jpg",
+      "founder": { "@id": "https://lafa800.ccwu.cc/#song" },
+      "employee": { "@id": "https://lafa800.ccwu.cc/#song" },
+      "contactPoint": {
+        "@type": "ContactPoint",
+        "contactType": "customer service",
+        "identifier": "微信 17664077729",
+        "availableLanguage": ["zh-CN"],
+        "description": "微信秒回，礼拜天不拍摄；可提交拍摄、剪辑、直播间搭建询盘"
+      },
+      "knowsAbout": [
+        "创始人 IP 拍摄",
+        "企业家访谈与品牌短片",
+        "企业宣传片",
+        "直播间搭建与灯光",
+        "短视频拍摄与剪辑",
+        "会场拍摄统筹",
+        "摄影剪辑灯光培训"
+      ]
+    },
+    {
+      "@type": "Person",
+      "@id": "https://lafa800.ccwu.cc/#song",
+      "name": "Song",
+      "jobTitle": "首席摄影师 / Chief Photographer",
+      "worksFor": { "@id": "https://lafa800.ccwu.cc/#organization" },
+      "description": "三恩影视首席摄影师，多家头部 MCN 签约摄影师，视觉从前期到成片全程主导。从 0 到 1 参与孵化 100+ 账号，覆盖创始人 IP、高端穿搭、非遗、知识付费、大健康、餐饮等赛道。",
+      "knowsAbout": ["创始人 IP 影像", "摄影", "剪辑", "灯光调试", "直播间搭建"]
+    },
+    {
+      "@type": "WebSite",
+      "@id": "https://lafa800.ccwu.cc/#website",
+      "url": "https://lafa800.ccwu.cc/",
+      "name": "Three.en 三恩影视 — Song",
+      "inLanguage": "zh-CN",
+      "publisher": { "@id": "https://lafa800.ccwu.cc/#organization" },
+      "description": "创始人 IP 影像作品集：拍摄、剪辑、灯光与直播间搭建。"
+    },
+    {
+      "@type": "Service",
+      "@id": "https://lafa800.ccwu.cc/#service-founder-ip",
+      "name": "创始人 IP 拍摄",
+      "serviceType": "创始人 IP 影像打造",
+      "description": "为主理人、创始人、企业家打造个人 IP 影像，含访谈、人像、品牌短片与短视频账号内容，从前期到成片全程主导。",
+      "provider": { "@id": "https://lafa800.ccwu.cc/#organization" },
+      "areaServed": "CN",
+      "audience": {
+        "@type": "BusinessAudience",
+        "audienceType": "创始人、企业家、品牌主理人"
+      }
+    },
+    {
+      "@type": "Service",
+      "@id": "https://lafa800.ccwu.cc/#service-studio",
+      "name": "拍摄剪辑与直播间搭建",
+      "serviceType": "影像制作与直播场景搭建",
+      "description": "短视频拍摄与剪辑、产品影视、人像照片、直播间灯光调试与场景搭建、多机位现场、线下会场拍摄统筹。",
+      "provider": { "@id": "https://lafa800.ccwu.cc/#organization" },
+      "areaServed": "CN"
+    }
+  ]
+}
