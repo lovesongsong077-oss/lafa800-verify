@@ -1,0 +1,45 @@
+# robots.txt for https://lafa800.ccwu.cc/
+# Three.en 三恩影视作品集 — 允许搜索引擎与 AI 爬虫完整抓取
+
+User-agent: *
+Allow: /
+
+# 主流搜索引擎
+User-agent: Googlebot
+Allow: /
+
+User-agent: Bingbot
+Allow: /
+
+User-agent: Baiduspider
+Allow: /
+
+# AI / LLM 爬虫（GEO：允许抓取用于索引与引用）
+User-agent: GPTBot
+Allow: /
+
+User-agent: OAI-SearchBot
+Allow: /
+
+User-agent: ChatGPT-User
+Allow: /
+
+User-agent: ClaudeBot
+Allow: /
+
+User-agent: Claude-Web
+Allow: /
+
+User-agent: anthropic-ai
+Allow: /
+
+User-agent: PerplexityBot
+Allow: /
+
+User-agent: CCBot
+Allow: /
+
+User-agent: Google-Extended
+Allow: /
+
+Sitemap: https://lafa800.ccwu.cc/sitemap.xml
